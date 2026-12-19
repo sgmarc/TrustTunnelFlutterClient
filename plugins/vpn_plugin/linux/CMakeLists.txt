@@ -19,6 +19,7 @@ set(PLUGIN_NAME "vpn_plugin_plugin")
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
   "platform_api.g.cc"
+  "linux_vpn_engine.cc"
   "stub_trusttunnel_transport.cc"
   "trusttunnel_transport.cc"
   "vpn_plugin.cc"
