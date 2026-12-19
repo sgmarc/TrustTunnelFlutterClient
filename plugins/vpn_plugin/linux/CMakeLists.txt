@@ -30,6 +30,54 @@ set_source_files_properties("platform_api.g.cc" PROPERTIES
   COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-function"
 )
 
+# === Tests ===
+# These unit tests can be run from a terminal after configuring with
+# -Dinclude_vpn_plugin_tests=ON. The block must be configured before
+# add_library(): standalone builds have no Flutter (apply_standard_settings)
+# and must return after building the test target.
+if(include_vpn_plugin_tests)
+set(TEST_RUNNER "${PROJECT_NAME}_test")
+enable_testing()
+
+# Add the Google Test dependency.
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip
+)
+# Prevent overriding the parent project's compiler/linker settings
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+# Disable install commands for gtest so it doesn't end up in the bundle.
+set(INSTALL_GTEST OFF CACHE BOOL "Disable installation of googletest" FORCE)
+
+FetchContent_MakeAvailable(googletest)
+
+# The plugin's exported API is not very useful for unit testing, so build the
+# engine sources directly into the test binary rather than using the shared
+# library. The tests inject a mock transport.
+add_executable(${TEST_RUNNER}
+  test/linux_vpn_engine_test.cc
+  linux_vpn_engine.cc
+  stub_trusttunnel_transport.cc
+  trusttunnel_transport.cc
+)
+target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(${TEST_RUNNER} PRIVATE
+  GTest::gtest_main
+  pthread
+)
+
+# Enable automatic test discovery.
+include(GoogleTest)
+gtest_discover_tests(${TEST_RUNNER})
+
+# Stop here if configured standalone without the Flutter app wrapper.
+if(NOT COMMAND apply_standard_settings)
+  return()
+endif()
+
+endif()  # include_vpn_plugin_tests
+
 # Define the plugin library target. Its name must not be changed (see comment
 # on PLUGIN_NAME above).
 add_library(${PLUGIN_NAME} SHARED
@@ -54,6 +102,15 @@ target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
+
+# The fake transport is a local-UI helper only: it is compiled into the plugin
+# and selected by the factory when the matching macro is defined.
+option(VPN_PLUGIN_LINUX_MOCK_TRANSPORT
+  "Use a fake VPN transport instead of the honest stub" OFF)
+if(VPN_PLUGIN_LINUX_MOCK_TRANSPORT)
+  target_sources(${PLUGIN_NAME} PRIVATE "mock_trusttunnel_transport.cc")
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE VPN_PLUGIN_LINUX_MOCK_TRANSPORT)
+endif()
 
 # List of absolute paths to libraries that should be bundled with the plugin.
 # This list could contain prebuilt libraries, or libraries created by an
